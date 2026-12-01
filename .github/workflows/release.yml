@@ -40,7 +40,8 @@ jobs:
             semantic-release@26 \
             @semantic-release/commit-analyzer@13 \
             @semantic-release/release-notes-generator@14 \
-            @semantic-release/github@12
+            @semantic-release/github@12 \
+            @semantic-release/exec@7
           npx semantic-release
 
   docker:
