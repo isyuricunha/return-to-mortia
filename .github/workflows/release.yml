@@ -15,11 +15,12 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Creates the tag (vX.Y.Z) and the GitHub Release. The git notes push at
+  # the end of this job can be rejected by GitHub even after the tag and
+  # release were created, so the docker job below never gates on this
+  # job's success; it publishes whenever HEAD is a release tag.
   release:
     runs-on: ubuntu-latest
-    outputs:
-      published: ${{ steps.semantic.outputs.published }}
-      version: ${{ steps.semantic.outputs.version }}
     steps:
       - name: checkout
         uses: actions/checkout@v7
@@ -32,7 +33,6 @@ jobs:
           node-version: 26
 
       - name: semantic release
-        id: semantic
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -40,21 +40,36 @@ jobs:
             semantic-release@26 \
             @semantic-release/commit-analyzer@13 \
             @semantic-release/release-notes-generator@14 \
-            @semantic-release/github@12 \
-            @semantic-release/exec@7
+            @semantic-release/github@12
           npx semantic-release
 
   docker:
     needs: release
-    if: needs.release.outputs.published == 'true'
+    if: ${{ always() }}
     runs-on: ubuntu-latest
     steps:
-      # version is a strictly validated semver string produced by
-      # semantic-release; this workflow only runs on pushes to main.
-      - name: checkout release tag
+      - name: checkout
         uses: actions/checkout@v7
         with:
-          ref: v${{ needs.release.outputs.version }}
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: resolve release version
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          version="$(git describe --tags --match 'v*' --exact-match 2>/dev/null || true)"
+          if [[ -z "${version}" ]]; then
+            echo "HEAD is not a release tag; nothing to publish" >&2
+            echo "skip=true" >> "${GITHUB_OUTPUT}"
+            exit 0
+          fi
+
+          echo "skip=false" >> "${GITHUB_OUTPUT}"
+          echo "tag=${version}" >> "${GITHUB_OUTPUT}"
+          echo "version=${version#v}" >> "${GITHUB_OUTPUT}"
 
       - name: resolve image names
         id: images
@@ -79,9 +94,11 @@ jobs:
           echo "dockerhub_image=${dockerhub_image}" >> "${GITHUB_OUTPUT}"
 
       - name: set up docker buildx
+        if: steps.version.outputs.skip == 'false'
         uses: docker/setup-buildx-action@v4
 
       - name: login to ghcr
+        if: steps.version.outputs.skip == 'false'
         uses: docker/login-action@v4
         with:
           registry: ghcr.io
@@ -89,12 +106,14 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: login to docker hub
+        if: steps.version.outputs.skip == 'false'
         uses: docker/login-action@v4
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
       - name: docker metadata
+        if: steps.version.outputs.skip == 'false'
         id: meta
         uses: docker/metadata-action@v6
         with:
@@ -102,11 +121,12 @@ jobs:
             ${{ steps.images.outputs.ghcr_image }}
             ${{ steps.images.outputs.dockerhub_image }}
           tags: |
-            type=semver,pattern={{version}},value=v${{ needs.release.outputs.version }}
-            type=semver,pattern={{raw}},value=v${{ needs.release.outputs.version }}
+            type=semver,pattern={{version}},value=${{ steps.version.outputs.tag }}
+            type=semver,pattern={{raw}},value=${{ steps.version.outputs.tag }}
             type=raw,value=latest
 
       - name: build and push
+        if: steps.version.outputs.skip == 'false'
         uses: docker/build-push-action@v7
         with:
           context: .
