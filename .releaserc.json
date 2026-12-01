@@ -8,7 +8,7 @@
 		[
 			"@semantic-release/exec",
 			{
-				"successCmd": "echo 'published=true' >> \"$GITHUB_OUTPUT\" && echo \"version=$RELEASE_VERSION\" >> \"$GITHUB_OUTPUT\""
+				"successCmd": "echo 'published=true' >> \"$GITHUB_OUTPUT\" && echo \"version=${nextRelease.version}\" >> \"$GITHUB_OUTPUT\""
 			}
 		]
 		]
