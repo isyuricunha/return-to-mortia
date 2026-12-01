@@ -101,6 +101,7 @@ Manifest_NonUFSFiles_Win64.txt  MoriaServerRules.txt        steamcmd           v
 
 - Docker Engine
 - Docker Compose v2 (`docker compose`)
+- A linux/amd64 host. The image runs the Windows server binary through Wine x64, so ARM hosts (Raspberry Pi, most ARM cloud VMs) are not supported.
 
 ## Prebuilt images (GHCR / Docker Hub)
 
@@ -342,6 +343,16 @@ The server is updated via SteamCMD.
 - If you suspect a broken install, set `STEAM_VALIDATE=1` and restart (this is slower).
 
 After the server starts successfully again, you can set `STEAM_VALIDATE` back to `0`.
+
+### SteamCMD fails with "state is 0x602" (staging failure)
+
+Late 2026 SteamCMD builds fail the staging phase when the platform type is forced with `@sSteamCmdForcePlatformType windows`: the download reaches 100% and the update job dies with `App '3349480' state is 0x602`.
+
+This entrypoint no longer forces the platform type; the dedicated server depots download and install fine without it. If you are on an image older than this fix, rebuild (`docker compose up -d --build`) or pull the latest image.
+
+### Server fails to start with "wine64: command not found"
+
+Wine 11 removed the `wine64` loader. Images built from the base yolk after the Wine 11 update no longer ship `wine64`, so entrypoints that called `wine64` directly stopped starting the server. This entrypoint falls back to the single `wine` loader automatically (older images with `wine64` still work). Rebuild or pull the latest image to pick it up.
 
 ### Permission errors in `./data`
 

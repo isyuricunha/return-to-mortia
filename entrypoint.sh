@@ -5,7 +5,6 @@ server_dir="/mnt/server"
 steamcmd_dir="${server_dir}/steamcmd"
 
 app_id="${SRCDS_APPID:-3349480}"
-windows_install="${WINDOWS_INSTALL:-1}"
 auto_update="${AUTO_UPDATE:-1}"
 install_flags="${INSTALL_FLAGS:-}"
 steam_validate="${STEAM_VALIDATE:-0}"
@@ -108,15 +107,12 @@ update_server_files() {
         validate_flag="validate"
     fi
 
-    local platform_args=()
-    if [[ "${windows_install}" == "1" ]]; then
-        platform_args+=("+@sSteamCmdForcePlatformType" "windows")
-    fi
-
+    # No @sSteamCmdForcePlatformType here: current SteamCMD completes the
+    # download but fails the staging phase (state 0x602) when the platform
+    # is forced, and the dedicated server depots download fine without it.
     "${steamcmd_dir}/steamcmd.sh" \
         +force_install_dir "${server_dir}" \
         +login "${steam_user}" "${steam_pass}" "${steam_auth}" \
-        "${platform_args[@]}" \
         +app_update "${app_id}" ${install_flags} ${validate_flag} \
         +quit
 
@@ -256,4 +252,9 @@ if [[ -n "${eos_auth_type}" || -n "${eos_auth_login}" || -n "${eos_auth_password
     server_args+=("-AUTH_PASSWORD=${eos_auth_password}")
 fi
 
-exec wine64 "${server_exe}" "${server_args[@]}"
+# Wine 11 (and newer yolks) removed the wine64 loader in favor of a single
+# "wine" binary that picks 64-bit automatically; fall back gracefully.
+if command -v wine64 >/dev/null 2>&1; then
+    exec wine64 "${server_exe}" "${server_args[@]}"
+fi
+exec wine "${server_exe}" "${server_args[@]}"
