@@ -19,17 +19,30 @@ Tested with dedicated server build 21872765 (patch 1.6.7) on Wine 11.
 
 ## Quick start
 
-Using the prebuilt image (recommended):
+Create a `docker-compose.yml` with the content below and run `docker compose up -d`. The image comes from GitHub Container Registry; everything you usually touch is already inline.
 
-```bash
-cp .env.example .env
-# edit .env: at least PUID/PGID and WORLD_NAME
-docker compose -f docker-compose.dockerhub.yml up -d
+```yaml
+services:
+  moria:
+    image: ghcr.io/isyuricunha/return-to-mortia:latest
+    container_name: return-to-moria
+    restart: unless-stopped
+    environment:
+      PUID: "1000"
+      PGID: "1000"
+      AUTO_UPDATE: "1"
+      WORLD_NAME: "Return to Moria"
+      # SERVER_PASSWORD: "change-me"
+      # DIFFICULTY: "normal"
+    ports:
+      - "7777:7777/udp"
+    volumes:
+      - ./data:/mnt/server
 ```
 
-Docker Hub serves `isyuricunha/return-to-moria`, GitHub Container Registry serves `ghcr.io/isyuricunha/return-to-mortia`; use `docker-compose.ghcr.yml` for the GHCR variant, or `docker-compose.yml` to build the image locally with `docker compose up -d --build`.
-
 On first start the container downloads SteamCMD and the dedicated server (about 3.5 GB) into `./data`, which takes several minutes. Follow it with `docker compose logs -f`. When the world generation finishes, the server listens on UDP `7777` and players join through the in-game browser or by IP.
+
+Docker Hub serves the same image as `isyuricunha/return-to-moria` (swap the `image:` line). The repository also ships `docker-compose.ghcr.yml` and `docker-compose.dockerhub.yml`, which use those registries with a `.env` file (see [Configuration](#configuration)) instead of inline values, and `docker-compose.yml`, which builds the image locally.
 
 ## Configuration
 
@@ -93,7 +106,7 @@ It runs one dedicated server per container and exposes no web panel, user manage
 
 ## Publishing images
 
-A GitHub Actions workflow publishes images to Docker Hub and GHCR on every push to `main` (and on `workflow_dispatch`). It creates an annotated tag automatically: default bump is `patch`, add `#minor` or `#major` in the commit message to change it. The GitHub Release title is the commit subject and the body is the commit body.
+A GitHub Actions workflow publishes images to Docker Hub and GHCR on every push to `main` (and on `workflow_dispatch`). Versioning is driven by semantic-release over Conventional Commits: `fix` commits produce a patch release, `feat` a minor release, and breaking changes (`!` or `BREAKING CHANGE`) a major; `docs`, `chore` and other non-release commits create no release. semantic-release creates the tag (`vX.Y.Z`) and the GitHub Release with generated notes, then the workflow builds and pushes the image with `latest`, `X.Y.Z` and `vX.Y.Z` tags.
 
 Repository variables: `DOCKERHUB_IMAGE` (required, for example `mydockeruser/return-to-moria`), `IMAGE_NAME` (optional, defaults to `return-to-moria`), `GHCR_IMAGE` (optional, defaults to `ghcr.io/<owner>/<IMAGE_NAME>`). Repository secrets: `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` (required for Docker Hub). GHCR publishing uses the built-in `GITHUB_TOKEN` with `packages: write`.
 
